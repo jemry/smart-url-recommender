@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Smart URL Recommender",
+  "version": "1.0.0",
+  "description": "Local-first habit-aware smart URL recommender with Chinese pinyin search, SPA workspace support, and instant keyboard navigation.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "history",
+    "tabs",
+    "webNavigation",
+    "storage",
+    "bookmarks",
+    "idle"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Smart URL Recommender",
+    "default_popup": "src/popup/index.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "src/options/index.html",
+  "omnibox": {
+    "keyword": "。"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "打开智能网址推荐面板"
+    }
+  }
+}

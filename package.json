@@ -1,0 +1,55 @@
+{
+  "name": "smart-url-recommender",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first Chrome MV3 extension for smart habit-aware URL recommendation",
+  "license": "MIT",
+  "author": "jemry <7970526+jemry@users.noreply.github.com>",
+  "homepage": "https://github.com/jemry/smart-url-recommender#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jemry/smart-url-recommender.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jemry/smart-url-recommender/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "url-recommender",
+    "omnibox",
+    "pinyin",
+    "tab-switcher",
+    "local-first",
+    "productivity"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude tests/benchmark.test.ts && vitest run tests/benchmark.test.ts",
+    "test:unit": "vitest run --exclude tests/benchmark.test.ts",
+    "test:watch": "vitest",
+    "test:bench": "vitest run tests/benchmark.test.ts",
+    "check:leaks": "node scripts/check-leaks.mjs",
+    "check:leaks:git": "node scripts/check-leaks.mjs --git",
+    "pack": "npm run build && node scripts/pack.mjs"
+  },
+  "dependencies": {
+    "idb": "^8.0.2",
+    "pinyin-pro": "^3.26.0",
+    "preact": "^10.26.4"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.312",
+    "@types/node": "^22.13.10",
+    "fake-indexeddb": "^6.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
+  }
+}
