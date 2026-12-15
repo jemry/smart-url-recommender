@@ -4,7 +4,10 @@ import {
   DEFAULT_DOMAIN_CAP,
 } from '../shared/constants';
 import { computePinyinFields } from '../shared/pinyin';
-import { findMatchingSiteRule } from '../shared/site-rules';
+import {
+  findMatchingSiteRule,
+  matchesAnyDomainPattern,
+} from '../shared/site-rules';
 import type {
   MatchType,
   OpenTabInfo,
@@ -112,9 +115,7 @@ function buildOpenTabEntry(
     (protocol === 'file:' ? 'local-file' : protocol.replace(/:$/, ''));
   if (
     !options.ignoreBlockedDomains &&
-    settings.blockedDomains.some((pat) =>
-      findMatchingSiteRule(domain, [{ domainPattern: pat, keepParams: [], dropParams: [] }]),
-    )
+    matchesAnyDomainPattern(domain, tab.url, settings.blockedDomains)
   ) {
     return null;
   }

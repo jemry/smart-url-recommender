@@ -1,7 +1,9 @@
 import { createEmptyHours } from '../shared/constants';
 import { computePinyinFields } from '../shared/pinyin';
 import {
+  getEffectivePort,
   matchDomainPattern,
+  parseDomainPattern,
   updateDomainParamStats,
 } from '../shared/site-rules';
 import type { DomainProfile, UrlProfile, UserSettings } from '../shared/types';
@@ -754,9 +756,11 @@ export async function reimportDomainsFromChrome(
     const matchedItems: chrome.history.HistoryItem[] = [];
 
     for (const pattern of domainPatterns) {
-      const searchText = pattern.includes('/') || pattern.includes('*')
-        ? pattern.replace(/^\*\./, '').replace(/\*/g, '').split('/')[0]
-        : pattern;
+      const hostPattern = parseDomainPattern(pattern)?.hostPattern ?? pattern;
+      const searchText =
+        hostPattern.includes('/') || hostPattern.includes('*')
+          ? hostPattern.replace(/^\*\./, '').replace(/\*/g, '').split('/')[0]
+          : hostPattern;
       try {
         const items = await chrome.history.search({
           text: searchText,
@@ -766,8 +770,10 @@ export async function reimportDomainsFromChrome(
         for (const item of items) {
           if (!item.url || seenRawUrls.has(item.url)) continue;
           try {
-            const host = new URL(item.url).hostname.toLowerCase();
-            if (!domainPatterns.some((pat) => matchDomainPattern(host, pat))) {
+            const parsedUrl = new URL(item.url);
+            const host = parsedUrl.hostname.toLowerCase();
+            const port = getEffectivePort(parsedUrl);
+            if (!domainPatterns.some((pat) => matchDomainPattern(host, pat, port))) {
               continue;
             }
           } catch {

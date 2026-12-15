@@ -58,6 +58,15 @@ function sendMessage<T>(req: RuntimeRequest): Promise<T> {
   return chrome.runtime.sendMessage(req) as Promise<T>;
 }
 
+function extractExplicitPort(url?: string): string {
+  if (!url) return '';
+  try {
+    return new URL(url).port;
+  } catch {
+    return '';
+  }
+}
+
 function PopupApp() {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<RecommendMode>('recommend');
@@ -306,13 +315,21 @@ function PopupApp() {
     void fetchRecommendations(query, mode);
   };
 
-  const handleBlockDomain = async (e: Event, item: RecommendItem) => {
+  const handleBlockDomain = async (
+    e: Event,
+    domainPattern: string,
+    isPortOnly = false,
+  ) => {
     e.stopPropagation();
     await sendMessage({
       type: 'BLOCK_DOMAIN',
-      domain: item.profile.domain,
+      domain: domainPattern,
     });
-    showToast(`已屏蔽域名 ${item.profile.domain}`);
+    showToast(
+      isPortOnly
+        ? `已屏蔽端口 ${domainPattern}`
+        : `已屏蔽域名 ${domainPattern}`,
+    );
     void fetchRecommendations(query, mode);
   };
 
@@ -417,6 +434,9 @@ function PopupApp() {
             const isEditing =
               mode === 'recommend' && editingAliasUrl === p.normalizedUrl;
             const avatar = getDomainAvatar(p.domain);
+            const explicitPort = extractExplicitPort(
+              item.openTab?.url || p.normalizedUrl,
+            );
             return (
               <div
                 key={
@@ -592,14 +612,31 @@ function PopupApp() {
                       >
                         屏蔽
                       </button>
+                      {explicitPort && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          class="action-btn danger"
+                          title={`仅屏蔽 ${p.domain}:${explicitPort}（不影响该域名其他端口）`}
+                          onClick={(e) =>
+                            void handleBlockDomain(
+                              e,
+                              `${p.domain}:${explicitPort}`,
+                              true,
+                            )
+                          }
+                        >
+                          屏域:{explicitPort}
+                        </button>
+                      )}
                       <button
                         type="button"
                         tabIndex={-1}
                         class="action-btn danger"
-                        title={`屏蔽整个域名 ${p.domain}`}
-                        onClick={(e) => void handleBlockDomain(e, item)}
+                        title={`屏蔽整个域名 ${p.domain}${explicitPort ? '（含所有端口）' : ''}`}
+                        onClick={(e) => void handleBlockDomain(e, p.domain)}
                       >
-                        屏域
+                        {explicitPort ? '屏全域' : '屏域'}
                       </button>
                     </div>
                   ))}

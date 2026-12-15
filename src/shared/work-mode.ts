@@ -1,4 +1,4 @@
-import { matchDomainPattern } from './site-rules';
+import { matchesAnyDomainPattern } from './site-rules';
 import type {
   UrlProfile,
   WorkModeSettings,
@@ -71,8 +71,10 @@ export function isProfileAllowedInWorkMode(
   if (workMode.includeBookmarks && profile.isBookmarked) {
     return true;
   }
-  return workMode.whitelistDomains.some((pattern) =>
-    matchDomainPattern(profile.domain, pattern),
+  return matchesAnyDomainPattern(
+    profile.domain,
+    profile.normalizedUrl,
+    workMode.whitelistDomains,
   );
 }
 
@@ -148,15 +150,17 @@ export function suggestWorkWhitelistFromHistory(
     const domain = p.domain.toLowerCase();
     if (!domain || domain === 'local-file') continue;
 
-    if (blockedDomains.some((pat) => matchDomainPattern(domain, pat))) {
+    if (matchesAnyDomainPattern(domain, p.normalizedUrl, blockedDomains)) {
       continue;
     }
-    if (workMode.whitelistDomains.some((pat) => matchDomainPattern(domain, pat))) {
+    if (matchesAnyDomainPattern(domain, p.normalizedUrl, workMode.whitelistDomains)) {
       continue;
     }
     if (
-      workMode.dismissedWhitelistDomains.some((pat) =>
-        matchDomainPattern(domain, pat),
+      matchesAnyDomainPattern(
+        domain,
+        p.normalizedUrl,
+        workMode.dismissedWhitelistDomains,
       )
     ) {
       continue;

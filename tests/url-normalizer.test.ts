@@ -54,4 +54,52 @@ describe('url-normalizer', () => {
       }),
     ).toBeNull();
   });
+
+  it('blocks only the specified port when a port is provided, and blocks all ports otherwise', () => {
+    // Specific port blocked
+    expect(
+      normalizeUrl('http://127.0.0.1:3000/admin', {
+        blockedDomains: ['127.0.0.1:3000'],
+      }),
+    ).toBeNull();
+    expect(
+      normalizeUrl('http://127.0.0.1:8080/admin', {
+        blockedDomains: ['127.0.0.1:3000'],
+      })?.normalizedUrl,
+    ).toBe('http://127.0.0.1:8080/admin');
+    expect(
+      normalizeUrl('http://127.0.0.1/admin', {
+        blockedDomains: ['127.0.0.1:3000'],
+      })?.normalizedUrl,
+    ).toBe('http://127.0.0.1/admin');
+
+    // Bare domain blocks every port
+    expect(
+      normalizeUrl('http://127.0.0.1:3000/admin', {
+        blockedDomains: ['127.0.0.1'],
+      }),
+    ).toBeNull();
+    expect(
+      normalizeUrl('http://127.0.0.1:8080/admin', {
+        blockedDomains: ['127.0.0.1'],
+      }),
+    ).toBeNull();
+    expect(
+      normalizeUrl('https://127.0.0.1/admin', {
+        blockedDomains: ['127.0.0.1'],
+      }),
+    ).toBeNull();
+
+    // Default ports :80 / :443
+    expect(
+      normalizeUrl('http://example.com/a', {
+        blockedDomains: ['example.com:80'],
+      }),
+    ).toBeNull();
+    expect(
+      normalizeUrl('https://example.com/a', {
+        blockedDomains: ['example.com:80'],
+      })?.normalizedUrl,
+    ).toBe('https://example.com/a');
+  });
 });

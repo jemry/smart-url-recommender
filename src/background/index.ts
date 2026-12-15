@@ -23,6 +23,7 @@ import { computePinyinFields } from '../shared/pinyin';
 import {
   classifyParamHeuristically,
   findMatchingSiteRule,
+  normalizeDomainPatternInput,
 } from '../shared/site-rules';
 import type {
   OpenTabInfo,
@@ -706,7 +707,7 @@ export async function handleRuntimeRequest(
     }
 
     case 'BLOCK_DOMAIN': {
-      const domain = request.domain.trim().toLowerCase();
+      const domain = normalizeDomainPatternInput(request.domain);
       if (!domain) return { ok: false };
       if (!settings.blockedDomains.includes(domain)) {
         const next: UserSettings = {

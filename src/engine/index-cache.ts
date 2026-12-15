@@ -1,5 +1,5 @@
 import { HOT_INDEX_LIMIT } from '../shared/constants';
-import { matchDomainPattern } from '../shared/site-rules';
+import { matchesAnyDomainPattern } from '../shared/site-rules';
 import type {
   DomainProfile,
   QueryFeedback,
@@ -143,10 +143,7 @@ export class HotIndexCache {
 
     const activeProfiles = profiles.filter((p) => {
       if (p.isBlocked) return false;
-      if (
-        blockedDomains.length > 0 &&
-        blockedDomains.some((pat) => matchDomainPattern(p.domain, pat))
-      ) {
+      if (matchesAnyDomainPattern(p.domain, p.normalizedUrl, blockedDomains)) {
         return false;
       }
       return true;
@@ -228,8 +225,10 @@ export class HotIndexCache {
     profile: UrlProfile,
     blockedDomains: string[] = [],
   ): void {
-    const isDomainBlocked = blockedDomains.some((pat) =>
-      matchDomainPattern(profile.domain, pat),
+    const isDomainBlocked = matchesAnyDomainPattern(
+      profile.domain,
+      profile.normalizedUrl,
+      blockedDomains,
     );
     if (profile.isBlocked || isDomainBlocked) {
       this.removeProfile(profile.normalizedUrl);

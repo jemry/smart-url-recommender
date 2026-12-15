@@ -1,6 +1,6 @@
 {
   "name": "smart-url-recommender",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Local-first Chrome MV3 extension for smart habit-aware URL recommendation",

@@ -8,6 +8,7 @@ import {
   computeAppKey,
   extractParamTokens,
   findMatchingSiteRule,
+  getEffectivePort,
   isLikelyEphemeralValue,
   matchDomainPattern,
 } from './site-rules';
@@ -97,9 +98,12 @@ export function normalizeUrl(
   const domain = parsed.hostname.toLowerCase();
   if (protocol !== 'file:' && !domain) return null;
 
+  const effectivePort = getEffectivePort(parsed);
   if (
     options.blockedDomains &&
-    options.blockedDomains.some((pattern) => matchDomainPattern(domain, pattern))
+    options.blockedDomains.some((pattern) =>
+      matchDomainPattern(domain, pattern, effectivePort),
+    )
   ) {
     return null;
   }
@@ -108,7 +112,7 @@ export function normalizeUrl(
     return null;
   }
 
-  const rule = findMatchingSiteRule(domain, options.siteRules ?? []);
+  const rule = findMatchingSiteRule(domain, options.siteRules ?? [], effectivePort);
   const keepSet = new Set((rule?.keepParams ?? []).map((p) => p.toLowerCase()));
   const dropSet = new Set((rule?.dropParams ?? []).map((p) => p.toLowerCase()));
 

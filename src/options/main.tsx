@@ -4,6 +4,7 @@ import {
   DEFAULT_QUERY_WEIGHTS,
   DEFAULT_ZERO_INPUT_WEIGHTS,
 } from '../shared/constants';
+import { normalizeDomainPatternInput } from '../shared/site-rules';
 import type {
   ExportPayload,
   RecommendItem,
@@ -254,11 +255,18 @@ function OptionsApp() {
 
   const handleAddBlockedDomain = async () => {
     if (!settings || !blockDomainInput.trim()) return;
-    const d = blockDomainInput.trim().toLowerCase();
-    if (settings.blockedDomains.includes(d)) return;
+    const d = normalizeDomainPatternInput(blockDomainInput);
+    if (!d) {
+      showNotice('请输入有效的域名、IP 或 host:port（端口范围 1-65535）', true);
+      return;
+    }
+    if (settings.blockedDomains.includes(d)) {
+      showNotice(`该规则已在黑名单中：${d}`);
+      return;
+    }
     await persistSettings(
       { ...settings, blockedDomains: [...settings.blockedDomains, d] },
-      `已屏蔽域名：${d}`,
+      `已屏蔽：${d}`,
     );
     setBlockDomainInput('');
   };
@@ -1288,6 +1296,9 @@ function OptionsApp() {
         <>
           <div class="card">
             <h2>域名黑名单</h2>
+            <p class="subtitle" style={{ marginBottom: '12px' }}>
+              支持域名、通配符（*.bank.com）、IP/CIDR；带端口（如 127.0.0.1:3000）仅屏蔽该端口，不带端口则屏蔽全域。
+            </p>
             <div class="row" style={{ marginBottom: '12px' }}>
               <input
                 class="input"
@@ -1296,8 +1307,13 @@ function OptionsApp() {
                 onInput={(e) =>
                   setBlockDomainInput((e.target as HTMLInputElement).value)
                 }
-                placeholder="输入要屏蔽的域名或通配符（如 *.bank.com）"
-                style={{ width: '320px' }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    void handleAddBlockedDomain();
+                  }
+                }}
+                placeholder="输入域名、通配符或带端口规则（如 *.bank.com、127.0.0.1:3000）"
+                style={{ width: '400px' }}
               />
               <button
                 class="btn primary"

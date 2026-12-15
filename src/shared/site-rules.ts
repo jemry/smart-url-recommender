@@ -8,6 +8,9 @@ const LONG_HEX_RE = /^[0-9a-f]{24,}$/i;
 const EPOCH_MS_RE = /^1[6-9]\d{11}$/;
 const OCTET_RE = /^\d{1,3}$/;
 const PREFIX_LEN_RE = /^\d{1,2}$/;
+const PORT_RE = /^\d{1,5}$/;
+const BRACKETED_IPV6_PORT_RE = /^(\[[^\]]+\]):(\d{1,5})$/;
+const HOST_PORT_RE = /^([^:]+):(\d{1,5})$/;
 
 // Semantic identity parameter names that should never be heuristically dropped even with >25 apps/services
 const PROTECTED_IDENTITY_PARAMS = new Set([
@@ -96,32 +99,181 @@ function matchIpv4Wildcard(domain: string, pattern: string): boolean {
   return patParts.length === 4;
 }
 
+function isValidPortString(port: string): boolean {
+  if (!PORT_RE.test(port)) return false;
+  const n = Number(port);
+  return Number.isInteger(n) && n >= 1 && n <= 65535;
+}
+
+function stripIpv6Brackets(host: string): string {
+  return host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+}
+
 /**
- * Matches a hostname or IPv4 address against a rule pattern.
+ * Splits a domain/host pattern into its host pattern and optional numeric port.
+ * Examples:
+ * - "127.0.0.1:3000" -> { hostPattern: "127.0.0.1", port: "3000" }
+ * - "127.0.0.1" -> { hostPattern: "127.0.0.1" }
+ * - "*.dev.local:8080" -> { hostPattern: "*.dev.local", port: "8080" }
+ * - "192.168.0.0/16:3000" -> { hostPattern: "192.168.0.0/16", port: "3000" }
+ * - "[::1]:3000" -> { hostPattern: "[::1]", port: "3000" }
+ * - "::1" -> { hostPattern: "::1" }
+ * Returns null if the pattern is empty or has an invalid port suffix.
+ */
+export function parseDomainPattern(
+  rawPattern: string,
+): { hostPattern: string; port?: string } | null {
+  const norm = rawPattern.trim().toLowerCase();
+  if (!norm) return null;
+
+  if (norm.startsWith('[')) {
+    const closeIdx = norm.indexOf(']');
+    if (closeIdx === -1) return null;
+    const after = norm.slice(closeIdx + 1);
+    if (!after) {
+      return { hostPattern: norm };
+    }
+    const m = BRACKETED_IPV6_PORT_RE.exec(norm);
+    if (!m || !isValidPortString(m[2])) return null;
+    return { hostPattern: m[1], port: String(Number(m[2])) };
+  }
+
+  const firstColon = norm.indexOf(':');
+  if (firstColon !== -1) {
+    const lastColon = norm.lastIndexOf(':');
+    if (firstColon === lastColon) {
+      const m = HOST_PORT_RE.exec(norm);
+      if (!m || !isValidPortString(m[2])) return null;
+      return { hostPattern: m[1], port: String(Number(m[2])) };
+    }
+    // Multiple colons without brackets => bare IPv6 address (no port)
+  }
+
+  return { hostPattern: norm };
+}
+
+/**
+ * Normalizes user input for a domain pattern (optionally accepting pasted http(s):// URLs).
+ * Returns null if empty or contains an invalid port.
+ */
+export function normalizeDomainPatternInput(raw: string): string | null {
+  let trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (/^https?:\/\//.test(trimmed)) {
+    trimmed = trimmed.replace(/^https?:\/\//, '');
+    const cutIdx = trimmed.search(/[/?#]/);
+    if (cutIdx !== -1) {
+      trimmed = trimmed.slice(0, cutIdx);
+    }
+  }
+  const parsed = parseDomainPattern(trimmed);
+  if (!parsed) return null;
+  return parsed.port ? `${parsed.hostPattern}:${parsed.port}` : parsed.hostPattern;
+}
+
+export function getEffectivePort(parsed: URL): string {
+  if (parsed.port) return parsed.port;
+  const proto = parsed.protocol.toLowerCase();
+  if (proto === 'http:') return '80';
+  if (proto === 'https:') return '443';
+  return '';
+}
+
+export function extractPortFromUrl(url?: string): string {
+  if (!url) return '';
+  try {
+    return getEffectivePort(new URL(url));
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Matches a hostname or IPv4/IPv6 address (and optional port) against a rule pattern.
  * Supports:
  * - Exact domain or IP: "github.com", "10.0.0.1"
  * - Subdomain wildcard: "*.feishu.cn"
  * - IPv4 CIDR subnet: "10.0.0.0/8", "192.168.0.0/16", "172.16.0.0/12"
  * - IPv4 prefix wildcard: "10.*", "192.168.*", "10.20.30.*", "192.168."
+ * - Optional port restriction on any of the above: "127.0.0.1:3000", "*.local:8080", "192.168.*:3000", "[::1]:3000"
+ *   When a pattern omits the port, it matches all ports on that host.
  */
-export function matchDomainPattern(domain: string, pattern: string): boolean {
-  const normDomain = domain.trim().toLowerCase();
-  const normPattern = pattern.trim().toLowerCase();
-  if (!normPattern || !normDomain) return false;
-  if (normPattern === normDomain) return true;
-  if (normPattern.startsWith('*.')) {
-    const suffix = normPattern.slice(2);
-    return normDomain === suffix || normDomain.endsWith(`.${suffix}`);
+export function matchDomainPattern(
+  domain: string,
+  pattern: string,
+  port?: string,
+): boolean {
+  const parsedPattern = parseDomainPattern(pattern);
+  if (!parsedPattern) return false;
+
+  const parsedTarget = parseDomainPattern(domain);
+  if (!parsedTarget) return false;
+
+  const targetHost = parsedTarget.hostPattern;
+  const trimmedPort = port?.trim() ?? '';
+  const targetPort =
+    trimmedPort !== ''
+      ? isValidPortString(trimmedPort)
+        ? String(Number(trimmedPort))
+        : undefined
+      : parsedTarget.port;
+
+  if (parsedPattern.port !== undefined) {
+    if (!targetPort || targetPort !== parsedPattern.port) {
+      return false;
+    }
   }
-  const ipNum = parseIpv4(normDomain);
+
+  const hostPattern = parsedPattern.hostPattern;
+  if (
+    hostPattern === targetHost ||
+    stripIpv6Brackets(hostPattern) === stripIpv6Brackets(targetHost)
+  ) {
+    return true;
+  }
+  if (hostPattern.startsWith('*.')) {
+    const suffix = hostPattern.slice(2);
+    return targetHost === suffix || targetHost.endsWith(`.${suffix}`);
+  }
+  const ipNum = parseIpv4(targetHost);
   if (ipNum !== null) {
-    if (normPattern.includes('/') && matchIpv4Cidr(ipNum, normPattern)) {
+    if (hostPattern.includes('/') && matchIpv4Cidr(ipNum, hostPattern)) {
       return true;
     }
     if (
-      (normPattern.includes('*') || normPattern.endsWith('.')) &&
-      matchIpv4Wildcard(normDomain, normPattern)
+      (hostPattern.includes('*') || hostPattern.endsWith('.')) &&
+      matchIpv4Wildcard(targetHost, hostPattern)
     ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Checks whether a domain + URL matches any pattern in a list, extracting the
+ * effective URL port lazily only when at least one pattern specifies a port.
+ */
+export function matchesAnyDomainPattern(
+  domain: string,
+  url: string | undefined,
+  patterns: string[],
+): boolean {
+  if (patterns.length === 0) return false;
+  let cachedPort: string | undefined;
+  let portComputed = false;
+  for (const pattern of patterns) {
+    const parsedPat = parseDomainPattern(pattern);
+    if (!parsedPat) continue;
+    if (parsedPat.port !== undefined) {
+      if (!portComputed) {
+        cachedPort = extractPortFromUrl(url);
+        portComputed = true;
+      }
+      if (matchDomainPattern(domain, pattern, cachedPort)) {
+        return true;
+      }
+    } else if (matchDomainPattern(domain, pattern)) {
       return true;
     }
   }
@@ -131,14 +283,18 @@ export function matchDomainPattern(domain: string, pattern: string): boolean {
 export function findMatchingSiteRule(
   domain: string,
   rules: SiteRule[],
+  port?: string,
 ): SiteRule | undefined {
   // Exact matches take priority over wildcard patterns
   let wildcardMatch: SiteRule | undefined;
+  const normDomain = domain.toLowerCase();
+  const exactHostPort = port ? `${normDomain}:${port}` : undefined;
   for (const rule of rules) {
-    if (rule.domainPattern.trim().toLowerCase() === domain.toLowerCase()) {
+    const normRule = rule.domainPattern.trim().toLowerCase();
+    if (normRule === normDomain || (exactHostPort && normRule === exactHostPort)) {
       return rule;
     }
-    if (!wildcardMatch && matchDomainPattern(domain, rule.domainPattern)) {
+    if (!wildcardMatch && matchDomainPattern(domain, rule.domainPattern, port)) {
       wildcardMatch = rule;
     }
   }

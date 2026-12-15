@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyParamHeuristically,
+  matchDomainPattern,
+  matchesAnyDomainPattern,
+  normalizeDomainPatternInput,
   updateDomainParamStats,
 } from '../src/shared/site-rules';
 import type { DomainProfile, SiteRule } from '../src/shared/types';
@@ -111,5 +114,50 @@ describe('site-rules & heuristic parameter governance', () => {
     expect(hashSpa?.appKey).toBe('console.example.com::appname=shop-order');
     expect(hashSpa?.paramTokens).toContain('shop');
     expect(hashSpa?.paramTokens).toContain('order');
+  });
+
+  it('supports optional port restrictions in domain patterns while keeping bare domains port-agnostic', () => {
+    // Port-specific rule only matches that exact port
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1:3000', '3000')).toBe(true);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1:3000', '8080')).toBe(false);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1:3000', '80')).toBe(false);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1:3000')).toBe(false);
+
+    // Bare domain rule matches all ports
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1', '3000')).toBe(true);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1', '8080')).toBe(true);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1', '80')).toBe(true);
+    expect(matchDomainPattern('127.0.0.1', '127.0.0.1')).toBe(true);
+
+    // Wildcards, CIDR, and IPv6 with ports
+    expect(matchDomainPattern('api.dev.local', '*.dev.local:8080', '8080')).toBe(true);
+    expect(matchDomainPattern('api.dev.local', '*.dev.local:8080', '9000')).toBe(false);
+    expect(matchDomainPattern('192.168.1.10', '192.168.0.0/16:3000', '3000')).toBe(true);
+    expect(matchDomainPattern('192.168.1.10', '192.168.0.0/16:3000', '3001')).toBe(false);
+    expect(matchDomainPattern('10.2.3.4', '10.*:5173', '5173')).toBe(true);
+    expect(matchDomainPattern('[::1]', '[::1]:3000', '3000')).toBe(true);
+    expect(matchDomainPattern('[::1]', '[::1]:3000', '4000')).toBe(false);
+    expect(matchDomainPattern('[::1]', '::1', '3000')).toBe(true);
+
+    // URL-aware list matching (including default http:80 / https:443)
+    expect(
+      matchesAnyDomainPattern('example.com', 'http://example.com/a', ['example.com:80']),
+    ).toBe(true);
+    expect(
+      matchesAnyDomainPattern('example.com', 'https://example.com/a', ['example.com:80']),
+    ).toBe(false);
+    expect(
+      matchesAnyDomainPattern('example.com', 'https://example.com/a', ['example.com:443']),
+    ).toBe(true);
+
+    // Input normalization & port validation
+    expect(normalizeDomainPatternInput('http://127.0.0.1:3000/dashboard?x=1')).toBe(
+      '127.0.0.1:3000',
+    );
+    expect(normalizeDomainPatternInput('HTTPS://Example.COM/path')).toBe('example.com');
+    expect(normalizeDomainPatternInput('192.168.0.0/16:8080')).toBe('192.168.0.0/16:8080');
+    expect(normalizeDomainPatternInput('127.0.0.1:0')).toBeNull();
+    expect(normalizeDomainPatternInput('127.0.0.1:70000')).toBeNull();
+    expect(normalizeDomainPatternInput('127.0.0.1:abc')).toBeNull();
   });
 });

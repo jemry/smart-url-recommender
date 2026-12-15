@@ -533,4 +533,90 @@ describe('end-to-end storage, bootstrap, SPA collector, feedback & retention', (
     expect(syncedProfile?.visitCount).toBe(2);
     expect((await getSettings()).lastHistorySyncAt).toBe(tNew + 5_000);
   });
+
+  it('filters cache and open-tab recommendations by host:port without blocking other ports on the same host', async () => {
+    const cache = new HotIndexCache();
+    const baseSettings = await getSettings();
+    const collector = new BehaviorCollector(cache, getSettings);
+    const t0 = Date.now() - 10_000;
+
+    await collector.handleNavigation({
+      tabId: 1,
+      url: 'http://127.0.0.1:3000/secret',
+      title: 'Local Dev 3000',
+      now: t0,
+    });
+    await collector.handleNavigation({
+      tabId: 2,
+      url: 'http://127.0.0.1:8080/console',
+      title: 'Local Console 8080',
+      now: t0 + 1_000,
+    });
+
+    // Block only 127.0.0.1:3000 and rehydrate cache
+    const portBlockedSettings = {
+      ...baseSettings,
+      blockedDomains: ['127.0.0.1:3000'],
+    };
+    await cache.hydrateFromDb(portBlockedSettings);
+
+    const recs = recommendUrls(
+      cache,
+      '127.0.0.1',
+      {
+        now: t0 + 5_000,
+        openTabs: [
+          {
+            tabId: 1,
+            windowId: 1,
+            url: 'http://127.0.0.1:3000/secret',
+            title: 'Local Dev 3000',
+          },
+          {
+            tabId: 2,
+            windowId: 1,
+            url: 'http://127.0.0.1:8080/console',
+            title: 'Local Console 8080',
+          },
+        ],
+      },
+      portBlockedSettings,
+    );
+
+    expect(recs.map((r) => r.profile.normalizedUrl)).toEqual([
+      'http://127.0.0.1:8080/console',
+    ]);
+
+    // Switching to bare 127.0.0.1 blocks every port on that host
+    const hostBlockedSettings = {
+      ...baseSettings,
+      blockedDomains: ['127.0.0.1'],
+    };
+    await cache.hydrateFromDb(hostBlockedSettings);
+
+    const recsAfterHostBlock = recommendUrls(
+      cache,
+      '127.0.0.1',
+      {
+        now: t0 + 6_000,
+        openTabs: [
+          {
+            tabId: 1,
+            windowId: 1,
+            url: 'http://127.0.0.1:3000/secret',
+            title: 'Local Dev 3000',
+          },
+          {
+            tabId: 2,
+            windowId: 1,
+            url: 'http://127.0.0.1:8080/console',
+            title: 'Local Console 8080',
+          },
+        ],
+      },
+      hostBlockedSettings,
+    );
+
+    expect(recsAfterHostBlock).toEqual([]);
+  });
 });
